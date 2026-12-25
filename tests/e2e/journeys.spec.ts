@@ -661,14 +661,14 @@ test("events: calendar with status marks and sources, kind filter, reported earn
   await expect(up.getByText("deadline", { exact: true }).first()).toBeVisible(); // the status pill: a regulatory deadline, never an announced date
   await expect(up.getByText(/Consensus estimates and surprises/)).toBeVisible();
   const past = page.getByRole("region", { name: "Past events" });
-  await expect(past.getByText("Dividend 4.00 per share").first()).toBeVisible();
+  await expect(past.getByText("Dividend ₹4.00 per share").first()).toBeVisible();
   await expect(past.getByText("Source: Sample dataset corporate actions").first()).toBeVisible();
   const filter = past.getByRole("group", { name: "Show event kinds" });
   await filter.getByRole("button", { name: /^Dividend/ }).click();
   await expect(filter.getByRole("button", { name: /^Dividend/ })).toHaveAttribute("aria-pressed", "false");
-  await expect(past.getByText("Dividend 4.00 per share")).toHaveCount(0);
+  await expect(past.getByText("Dividend ₹4.00 per share")).toHaveCount(0);
   await filter.getByRole("button", { name: "Show all" }).click();
-  await expect(past.getByText("Dividend 4.00 per share").first()).toBeVisible();
+  await expect(past.getByText("Dividend ₹4.00 per share").first()).toBeVisible();
   const dv = page.getByRole("region", { name: "Dividends" });
   await expect(dv.getByText("Trailing 12 months")).toBeVisible();
   await expect(dv.getByText("annual", { exact: true })).toBeVisible();
@@ -864,7 +864,7 @@ test("financial analysis: margins, growth, returns with formulas; unofficial pro
   await expect(fa.getByText(/Compound annual growth: Fewer than 3 years reported/)).toBeVisible(); // sample has 3 years
   await expect(fa.getByText(/Not available from this source \(per share\)/)).toBeVisible();
   await expect(fa.getByRole("rowheader", { name: /Net margin \(Net income ÷ revenue × 100\)/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Valuation bands" }).getByText(/No positive annual EPS/).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Valuation bands" }).getByText(/no positive annual EPS/).first()).toBeVisible();
   await expect(fa.getByRole("table", { name: /Growth/ }).getByRole("columnheader", { name: /^FY\d{4}$/ }).first()).toBeVisible();
   await page.getByRole("radio", { name: "Quarterly" }).click();
   await expect(fa.getByText(/annual provider statements only/)).toBeVisible();
