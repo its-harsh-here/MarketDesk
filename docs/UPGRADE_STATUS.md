@@ -1250,3 +1250,20 @@ The roadmap (M00–M14) is complete, including M04 (Alpaca IEX streaming). Termi
   errors, failed API calls, overflow or error boundaries; only the deliberate unknown-symbol page reports its 422s.
   Slowest first visits after a deploy: AAPL Description and Risk about 13 s (cold caches), sub-second afterwards.
 - Nothing was found broken. Visual work: DECISIONS #84.
+
+### QA sweep on real data (25 Dec 2026, PR)
+- Method: every automated suite, then every page and 13 instrument tabs for RELIANCE.NS and AAPL (plus BRK-B, SPY,
+  HDFCBANK.NS and ^NSEI) on live prices at 1440 and 390, reading the rendered text and recomputing figures
+  independently (volatility, ledger, USD account and conversion, buy-and-hold test).
+- Fixed (DECISIONS #86): one-year volatility was 0.00% for every instrument; a quarter end was marked "results
+  released" (chart, Description); "vs prior quarter" could compare with a period six months back; "632% below" an
+  alert; Berkshire's price/book 0.00×; Earnings tab amounts without currency for Indian listings, and dates instead of
+  periods; news listed under the wrong day for late-evening stories; split and dividend labels ("2.0:1", "6.0");
+  rupee signs on index levels; two-decimal small exchange rates; "Cr" wrapping onto its own line on phones; the
+  research export's "latest 10" corporate actions were the ten oldest; an assembled view finished during a change
+  could be kept; an unreachable database was reported as a missing migration.
+- Tests: each data fix has a regression test, run against the previous code to confirm that it fails there.
+- No migration, no new environment variable. Stored screener snapshots are recomputed as they are refreshed.
+- Not verified locally: SEC-backed US tabs (SEC refuses requests without a contact address; none was sent).
+- **Production outage found during this sweep:** the live site's database refuses connections (readiness 503 within
+  0.5 s, sign-in impossible). The code cannot fix this; the owner needs to look at the Neon dashboard.

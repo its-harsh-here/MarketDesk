@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   DASH,
+  dateInZone,
   formatInstant,
   formatLargeMoney,
   formatMoney,
   formatPercent,
   formatQuantity,
+  formatRate,
   formatRatio,
   formatSessionDate,
   formatSignedMoney,
+  splitLabel,
   tone,
 } from "@/lib/format";
 
@@ -66,5 +69,21 @@ describe("dates", () => {
   it("renders UTC instants in the display timezone", () => {
     expect(formatInstant("2026-06-30T10:00:00Z", "Asia/Kolkata")).toMatch(/^30 Jun 2026, 15:30 (IST|GMT\+5:30)$/);
     expect(formatInstant("2026-06-30T10:00:00Z", "UTC")).toMatch(/^30 Jun 2026, 10:00 (UTC|GMT)$/);
+  });
+});
+
+describe("dates, splits and rates as people read them", () => {
+  it("lists an evening UTC instant under the next day in India", () => {
+    expect(dateInZone("2026-12-23T20:12:00+00:00")).toBe("2026-12-24");
+    expect(dateInZone("2026-12-23T20:12:00+00:00", "America/New_York")).toBe("2026-12-23");
+  });
+  it("names split ratios", () => {
+    expect(["2.0", "1.5", "0.1"].map((r) => splitLabel(r))).toEqual(["2-for-1", "3-for-2", "1-for-10"]);
+    expect(splitLabel(null)).toBe(DASH);
+  });
+  it("keeps four decimals for small exchange rates", () => {
+    expect(formatRate("0.5712")).toBe("0.5712");
+    expect(formatRate("92.931")).toBe("92.93");
+    expect(formatRate(null)).toBe(DASH);
   });
 });

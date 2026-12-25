@@ -11,7 +11,7 @@ import { Sparkline } from "@/components/ui/Sparkline";
 import { EmptyState, ErrorState, InlineNotice, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/api/client";
-import { DASH, formatNumber, formatPercent, formatSessionDate, formatInstant, sourceName } from "@/lib/format";
+import { DASH, formatNumber, formatPercent, formatRate, formatSessionDate, formatInstant, sourceName } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/features/settings/api";
 import { SymbolPicker } from "@/features/search/SymbolPicker";
@@ -128,7 +128,7 @@ function SeriesCard({ s }: { s: MacroSeries }) {
       ) : (
         <>
           <p className="mt-1.5 flex items-baseline gap-2">
-            <span className="num text-lg font-semibold">{formatNumber(s.value, 2)}</span>
+            <span className="num text-lg font-semibold">{s.group === "FX" ? formatRate(s.value) : formatNumber(s.value, 2)}</span>
             <span className="text-xs text-fg-3">{s.unit}</span>
           </p>
           <p className="text-[13px]"><ChangeValue c={s.change_1d} /> <span className="text-xs text-fg-3">1D</span></p>

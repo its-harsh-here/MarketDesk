@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from marketdesk.config import REPO_ROOT
+from marketdesk.providers import yahoo
 from marketdesk.providers.base import DailyBar, ProviderError, validate_bars
 from marketdesk.providers.fixture import FixtureProvider, FixtureState
 from marketdesk.providers.yahoo import (
@@ -294,3 +295,10 @@ def test_not_found_body_means_missing_whatever_the_status():
     with pytest.raises(ProviderError) as exc:
         yp._call(boom, "quote")
     assert exc.value.kind == "missing" and not exc.value.retryable
+
+
+def test_price_to_book_of_another_share_class_is_left_out():
+    notes: list[str] = []
+    assert yahoo.usable_price_to_book(Decimal("0.001199"), notes) is None and "share class" in notes[0]
+    assert yahoo.usable_price_to_book(Decimal("1.7551"), notes) == Decimal("1.76") and len(notes) == 1
+    assert yahoo.usable_price_to_book(None, notes) is None and len(notes) == 1

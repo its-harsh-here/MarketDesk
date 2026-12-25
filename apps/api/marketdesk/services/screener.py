@@ -22,9 +22,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from dateutil.relativedelta import relativedelta
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from marketdesk.api.errors import AppError
 from marketdesk.models import Instrument, PeerSet, SavedScreen, ScreenMetric, ScreenUniverse, Watchlist, WatchlistItem
@@ -35,7 +36,9 @@ from marketdesk.services.market import MarketDataService, Result
 USABLE = {"sample", "available", "cached", "stale"}
 EXCLUDED_KINDS = {"INDEX", "CURRENCY"}
 FINANCIAL_SECTORS = {"financial services", "financial", "financials"}
-SNAPSHOT_VERSION = 2  # 2: operating margin, ROCE, 3-year CAGRs, interest coverage (full annual statements)
+# 2: operating margin, ROCE, 3-year CAGRs, interest coverage (full annual statements)
+# 3: volatility corrected (it was 0 whenever fewer than 253 bars were available); unusable price/book left out
+SNAPSHOT_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -372,10 +375,13 @@ def compute_snapshot(
         else:
             why = "Volume is not reported for this instrument." if not vols else "Fewer than 15 sessions with volume."
             out["avg_volume_20d"] = out["avg_value_20d"] = _none(why, last.session_date)
+        # Up to 252 returns need 253 closes; pairs come from one slice, so a shorter history still pairs each
+        # session with the one before it.
+        recent = bars[-253:]
         rets = [
             math.log(float(b.close) / float(a.close))
-            for a, b in zip(bars[-253:-1], bars[-252:], strict=False)
-            if a.close > 0
+            for a, b in zip(recent, recent[1:], strict=False)
+            if a.close > 0 and b.close > 0
         ]
         if len(rets) >= 120:
             mean = sum(rets) / len(rets)
@@ -414,10 +420,11 @@ def compute_snapshot(
         for key, v, places in pairs:
             if not_applicable:
                 out[key] = _none("Not applicable to an index or currency.")
-            elif v is None:
+            elif v is None or (key == "price_to_book" and v == 0):  # 0.00 was cached for mismatched share classes
                 why = {
                     "pe_ratio": "Not reported (earnings may be negative, or coverage is missing).",
                     "dividend_yield_pct": "No dividends reported for the last 12 months.",
+                    "price_to_book": "Not reported, or not usable (the book value may belong to another share class).",
                 }.get(key, "Not reported by the provider.")
                 out[key] = _none(why, fetched)
             else:
@@ -521,6 +528,20 @@ async def build_snapshot(db: Session, market: MarketDataService, inst: Instrumen
             if attempt:
                 raise
     return row
+
+
+OUTDATED = "Stored before a calculation fix; refresh the data to recompute it."
+
+
+@event.listens_for(ScreenMetric, "load")
+def _drop_outdated_values(row: ScreenMetric, _context) -> None:
+    """Snapshots stored before version 3 can hold a volatility of 0 that was never real. Every reader (screens,
+    peers, risk, valuation) goes through this load, so the wrong value reads as missing, with the reason, until the
+    snapshot is refreshed. The stored row itself is not changed."""
+    values = row.values or {}
+    if (values.get("_version") or 0) >= 3 or "volatility_1y_pct" not in values:
+        return
+    set_committed_value(row, "values", {**values, "volatility_1y_pct": _none(OUTDATED)})
 
 
 def is_stale(row: ScreenMetric | None, hours: int) -> bool:

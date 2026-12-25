@@ -141,6 +141,30 @@ export function periodTitle(end: string, period: "annual" | "quarterly"): string
   return `${period === "annual" ? "Fiscal year" : "Quarter"} ended ${formatSessionDate(end)}`;
 }
 
+/** The calendar date (YYYY-MM-DD) of an instant in the display timezone: 20:12 UTC on the 23rd is the 24th in India. */
+export function dateInZone(iso: string, tz = "Asia/Kolkata"): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+/** A split ratio in words: 2 → "2-for-1", 1.5 → "3-for-2", 0.1 → "1-for-10" (a consolidation). */
+export function splitLabel(ratio: Num): string {
+  const n = toNumber(ratio);
+  if (n === null || n <= 0) return DASH;
+  for (let old = 1; old <= 20; old++) {
+    const now = Math.round(n * old);
+    if (now > 0 && Math.abs(now / old - n) <= 0.0005 * n) return `${now}-for-${old}`;
+  }
+  return `${n}-for-1`;
+}
+
+/** An exchange rate: four decimals below 10, where two would hide the daily change (0.5712, 1.0731), else two. */
+export function formatRate(v: Num): string {
+  const n = toNumber(v);
+  return formatNumber(v, n !== null && Math.abs(n) < 10 ? 4 : 2);
+}
+
 /** A UTC instant shown in the display timezone, e.g. "30 Jun 2026, 15:30 IST". */
 export function formatInstant(iso: string | null | undefined, tz = "Asia/Kolkata", opts: { seconds?: boolean } = {}) {
   if (!iso) return DASH;

@@ -238,3 +238,10 @@ def test_earnings_history_api_on_sample_data(api):
         (float(rows[0]["revenue"]["value"]) / float(rows[1]["revenue"]["value"]) - 1) * 100, abs=1e-3
     )
     assert out["consensus"]["status"] == "licensed" and out["notes"]
+
+
+def test_split_and_dividend_labels_read_naturally():
+    assert [ev.split_label(D(x)) for x in ("2.0", "1.5", "0.1", "1.0285")] == [
+        "2-for-1", "3-for-2", "1-for-10", "1.0285-for-1"]  # fmt: skip
+    assert ev._amount(D("6.0"), "INR") == "₹6.00" and ev._amount(D("3.219483"), "INR") == "₹3.219483"
+    assert ev._amount(D("0.27"), "USD") == "$0.27" and ev._amount(D("100"), "EUR") == "EUR 100.00"

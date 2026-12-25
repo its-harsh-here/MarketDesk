@@ -106,3 +106,13 @@ def test_export_and_usage_need_sign_in(owner_api):
     a, _ = owner_api
     assert a.get("/api/export/research", params={"symbol": "SX:AURORA"}).status_code == 401
     assert a.get("/api/usage").status_code == 401 and a.get("/api/workspaces").status_code == 401
+
+
+def test_export_lists_the_latest_corporate_actions_first(api):
+    """It listed the ten oldest actions under "latest 10"."""
+    actions = api.get("/api/market/actions", params={"symbol": "SX:AURORA"}).json()["actions"]
+    newest = sorted((a["date"] for a in actions), reverse=True)[:10]
+    assert len(newest) >= 2
+    text = api.get("/api/export/research", params={"symbol": "SX:AURORA"}).text
+    section = text.split("## Corporate actions (latest 10)")[1].split("\n## ")[0]
+    assert [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("| 20")] == newest

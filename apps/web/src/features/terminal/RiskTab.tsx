@@ -5,7 +5,7 @@ import { Pill } from "@/components/ui/Badges";
 import { Field, Select } from "@/components/ui/Form";
 import { ErrorState, InlineNotice, SkeletonRows } from "@/components/ui/States";
 import { api, errorMessage } from "@/lib/api/client";
-import { DASH, formatCompact, formatLargeMoney, formatNumber, formatPercent, formatRelative, formatSessionDate } from "@/lib/format";
+import { DASH, formatCompact, formatLargeMoney, formatNumber, formatPercent, formatRelative, formatSessionDate, formatVolume } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { SymbolPicker } from "@/features/search/SymbolPicker";
 import { useWatchlists } from "@/features/watchlists/api";
@@ -127,8 +127,8 @@ export function RiskTab({ symbol, currency }: { symbol: string; currency: string
 
       <Panel title="Liquidity" titleId="lq-title" className="lg:col-span-4">
         <dl className="text-[13px]">
-          <div className="flex justify-between gap-2 py-1"><dt className="text-fg-2">Avg volume (20 sessions)</dt><dd className="num">{d.liquidity?.adv_20 ? formatCompact(d.liquidity.adv_20) : DASH}</dd></div>
-          <div className="flex justify-between gap-2 py-1"><dt className="text-fg-2">Avg volume (60 sessions)</dt><dd className="num">{d.liquidity?.adv_60 ? formatCompact(d.liquidity.adv_60) : DASH}</dd></div>
+          <div className="flex justify-between gap-2 py-1"><dt className="text-fg-2">Avg volume (20 sessions)</dt><dd className="num">{d.liquidity?.adv_20 ? formatVolume(d.liquidity.adv_20) : DASH}</dd></div>
+          <div className="flex justify-between gap-2 py-1"><dt className="text-fg-2">Avg volume (60 sessions)</dt><dd className="num">{d.liquidity?.adv_60 ? formatVolume(d.liquidity.adv_60) : DASH}</dd></div>
           <div className="flex justify-between gap-2 py-1"><dt className="text-fg-2">Avg traded value (20)</dt><dd className="num">{d.liquidity?.value_20 ? formatLargeMoney(d.liquidity.value_20, currency) : DASH}</dd></div>
           <div className="flex justify-between gap-2 py-1"><dt className="text-fg-2">Median daily range</dt><dd className="num">{d.liquidity?.median_range_pct === null || d.liquidity?.median_range_pct === undefined ? DASH : `${d.liquidity.median_range_pct.toFixed(2)}%`}</dd></div>
         </dl>

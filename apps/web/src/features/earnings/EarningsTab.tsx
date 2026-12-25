@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Segmented } from "@/components/ui/Segmented";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/States";
 import { errorMessage } from "@/lib/api/client";
-import { DASH, formatLargeMoney, formatPercent, formatSessionDate } from "@/lib/format";
+import { DASH, formatLargeMoney, formatNumber, formatPercent, formatSessionDate, periodLabel, periodTitle } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/features/settings/api";
 import { EarningsHistoryPanel } from "@/features/terminal/EventsTab";
@@ -62,7 +62,7 @@ export function EarningsTab({ symbol }: { symbol: string }) {
                 <ul className="mt-1 space-y-1">
                   {d.calendar.past.map((p) => (
                     <li key={p.date + p.kind} className="flex items-center justify-between gap-2">
-                      <span className="num">{formatSessionDate(p.date)}</span>
+                      <span className="num">{p.basis === "period_end" ? periodLabel(p.date, "quarterly") : formatSessionDate(p.date)}</span>
                       {p.url ? (
                         <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-fg-2 hover:text-accent-text">
                           {p.kind} <ExternalLink className="size-3" aria-hidden />
@@ -90,8 +90,12 @@ export function EarningsTab({ symbol }: { symbol: string }) {
 function ChangesPanel({ data, loading }: { data?: NonNullable<ReturnType<typeof useEarnings>["data"]>["changes"]; loading: boolean }) {
   const [mode, setMode] = useState<"yoy" | "qoq" | "fy">("yoy");
   const rows: ChangeRow[] = data ? data[mode] : [];
-  const avail = data ? { qoq: data.qoq.length > 0, yoy: data.yoy.length > 0, fy: data.fy.length > 0 } : { qoq: false, yoy: false, fy: false };
-  const effective = avail[mode] ? mode : avail.fy ? "fy" : mode;
+  // A comparison is offered only when the source has the period to compare with (it can skip a quarter).
+  const comparable = (r: ChangeRow[] | undefined) => Boolean(r?.some((x) => x.prior_end !== null));
+  const avail = { qoq: comparable(data?.qoq), yoy: comparable(data?.yoy), fy: comparable(data?.fy) };
+  const effective = avail[mode] ? mode : avail.yoy ? "yoy" : avail.fy ? "fy" : avail.qoq ? "qoq" : mode;
+  const period = effective === "fy" ? "annual" : "quarterly";
+  const noPeriod = (which: string) => (data?.qoq.length ? `The source has no figures for ${which}` : "The source has no quarterly figures for this listing");
   const shown = data ? data[effective] : rows;
   const ccy = data?.currency ?? "";
   const first = shown[0];
@@ -100,8 +104,8 @@ function ChangesPanel({ data, loading }: { data?: NonNullable<ReturnType<typeof 
       actions={
         <Segmented label="Comparison" value={effective} onChange={setMode}
           options={[
-            { value: "yoy", label: "vs year ago", disabled: !avail.yoy, title: avail.yoy ? undefined : "Needs SEC quarterly data" },
-            { value: "qoq", label: "vs prior quarter", disabled: !avail.qoq, title: avail.qoq ? undefined : "Needs SEC quarterly data" },
+            { value: "yoy", label: "vs year ago", disabled: !avail.yoy, title: avail.yoy ? undefined : noPeriod("the same quarter a year earlier") },
+            { value: "qoq", label: "vs prior quarter", disabled: !avail.qoq, title: avail.qoq ? undefined : noPeriod("the quarter before the latest one (US companies do not file a separate fourth quarter)") },
             { value: "fy", label: "Fiscal year", disabled: !avail.fy },
           ]} />
       }
@@ -116,12 +120,12 @@ function ChangesPanel({ data, loading }: { data?: NonNullable<ReturnType<typeof 
         <div className="space-y-2">
           <div tabIndex={0} className="scroll-x scrollbar-thin relative overflow-x-auto">
             <table className="w-full min-w-[520px] text-[13px]">
-              <caption className="sr-only">Reported figures for {first.latest_end} compared with {first.prior_end ?? "no comparable period"}</caption>
+              <caption className="sr-only">Reported figures for {periodLabel(first.latest_end, period)} compared with {first.prior_end ? periodLabel(first.prior_end, period) : "no comparable period"}</caption>
               <thead>
                 <tr className="border-b border-line-subtle text-xs text-fg-3">
                   <th scope="col" className="py-1.5 text-left font-medium">Line</th>
-                  <th scope="col" className="py-1.5 text-right font-medium">{formatSessionDate(first.latest_end)}</th>
-                  <th scope="col" className="py-1.5 text-right font-medium">{first.prior_end ? formatSessionDate(first.prior_end) : "No comparable period"}</th>
+                  <th scope="col" className="py-1.5 text-right font-medium" title={periodTitle(first.latest_end, period)}>{periodLabel(first.latest_end, period)}</th>
+                  <th scope="col" className="py-1.5 text-right font-medium" title={first.prior_end ? periodTitle(first.prior_end, period) : undefined}>{first.prior_end ? periodLabel(first.prior_end, period) : "No comparable period"}</th>
                   <th scope="col" className="py-1.5 text-right font-medium">Change</th>
                 </tr>
               </thead>
@@ -134,13 +138,13 @@ function ChangesPanel({ data, loading }: { data?: NonNullable<ReturnType<typeof 
                         <td className="num py-1.5 text-right">{r.latest_pct ? formatPercent(r.latest_pct, { signed: false }) : DASH}</td>
                         <td className="num py-1.5 text-right">{r.prior_pct ? formatPercent(r.prior_pct, { signed: false }) : DASH}</td>
                         <td className={cn("num py-1.5 text-right", Number(r.change_pp) > 0 ? "text-pos" : Number(r.change_pp) < 0 ? "text-neg" : "")}>
-                          {r.change_pp ? `${Number(r.change_pp) > 0 ? "+" : ""}${r.change_pp} pp` : DASH}
+                          {r.change_pp ? `${Number(r.change_pp) > 0 ? "+" : ""}${formatNumber(r.change_pp)} pp` : DASH}
                         </td>
                       </>
                     ) : (
                       <>
-                        <td className="num py-1.5 text-right"><Value v={r.latest} ccy={ccy} /></td>
-                        <td className="num py-1.5 text-right"><Value v={r.prior} ccy={ccy} /></td>
+                        <td className="num py-1.5 text-right whitespace-nowrap"><Value v={r.latest} ccy={ccy} /></td>
+                        <td className="num py-1.5 text-right whitespace-nowrap"><Value v={r.prior} ccy={ccy} /></td>
                         <td className={cn("num py-1.5 text-right", Number(r.change_pct) > 0 ? "text-pos" : Number(r.change_pct) < 0 ? "text-neg" : "")}>
                           {r.change_pct ? formatPercent(r.change_pct) : DASH}
                         </td>

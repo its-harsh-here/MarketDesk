@@ -33,6 +33,17 @@ def test_partial_answers_are_not_kept():
     assert asyncio.run(run()) == {"complete": True} and len(calls) == 2
 
 
+def test_a_view_being_built_during_a_change_is_not_kept():
+    c = ViewCache()
+
+    async def build():
+        c.clear()  # the user edits a watchlist while this view is assembled from the old one
+        return "before the change"
+
+    assert asyncio.run(c.view("k", 60, build)) == "before the change"
+    assert c.get("k") is None
+
+
 def test_any_change_by_the_user_clears_cached_views(api):
     api.get("/api/terminal/risk", params={"symbol": "SX:AURORA"})
     assert VIEWS.stats()["entries"] >= 1

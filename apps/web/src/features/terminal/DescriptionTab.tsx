@@ -5,7 +5,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Pill } from "@/components/ui/Badges";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/States";
 import { errorMessage } from "@/lib/api/client";
-import { DASH, formatInstant, formatMoney, formatRelative, formatSessionDate, sourceName, sourceText } from "@/lib/format";
+import { DASH, formatInstant, formatMoney, formatRelative, formatSessionDate, periodLabel, sourceName, sourceText, splitLabel } from "@/lib/format";
 import { REGION_LABEL } from "@/lib/markets";
 import { SECURITY_CODES } from "@/lib/codes";
 import { ChartPanel } from "@/features/market/ChartPanel";
@@ -203,9 +203,9 @@ function NextEvents({ symbol, currency }: { symbol: string; currency: string | n
                 </>
               ) : DASH}
             </Row>
-            <Row label="Last results">{cal?.past[0] ? (cal.past[0].url ? <a href={cal.past[0].url} target="_blank" rel="noreferrer" className="text-info underline decoration-info/40 underline-offset-2 hover:decoration-info">{formatSessionDate(cal.past[0].date)}</a> : formatSessionDate(cal.past[0].date)) : DASH}</Row>
+            <Row label={cal?.past[0]?.basis === "period_end" ? "Latest reported quarter" : "Last results"}>{cal?.past[0] ? (cal.past[0].url ? <a href={cal.past[0].url} target="_blank" rel="noreferrer" className="text-info underline decoration-info/40 underline-offset-2 hover:decoration-info">{formatSessionDate(cal.past[0].date)}</a> : cal.past[0].basis === "period_end" ? periodLabel(cal.past[0].date, "quarterly") : formatSessionDate(cal.past[0].date)) : DASH}</Row>
             <Row label="Last dividend or split">
-              {lastAction ? `${formatSessionDate(lastAction.date)} · ${lastAction.kind === "SPLIT" ? `split ${lastAction.value}:1` : `dividend ${formatMoney(lastAction.value, currency)}`}` : DASH}
+              {lastAction ? `${formatSessionDate(lastAction.date)} · ${lastAction.kind === "SPLIT" ? `split ${splitLabel(lastAction.value)}` : `dividend ${formatMoney(lastAction.value, currency)}`}` : DASH}
             </Row>
           </dl>
           <SourceLine>

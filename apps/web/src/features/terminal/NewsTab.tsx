@@ -9,7 +9,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/States";
 import { api, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { formatInstant, formatRelative, formatSessionDate } from "@/lib/format";
+import { dateInZone, formatInstant, formatRelative, formatSessionDate } from "@/lib/format";
 import { usePrefs } from "@/features/settings/api";
 
 type Category = "filing" | "release" | "news";
@@ -53,8 +53,10 @@ const ICON = { filing: FileText, release: Megaphone, news: Newspaper } as const;
 const LABEL: Record<Category, string> = { filing: "Filing", release: "Release", news: "Headline" };
 type Filter = "all" | Category | "important";
 
-function dayKey(it: StreamItem) {
-  return it.at ? it.at.slice(0, 10) : "undated";
+/** The day a story is listed under: a filing's own date, or an instant's date in the display timezone. */
+function dayKey(it: StreamItem, tz: string | undefined) {
+  if (!it.at) return "undated";
+  return it.precision === "instant" ? dateInZone(it.at, tz) : it.at.slice(0, 10);
 }
 
 /** Terminal T5: filings (plain-language 8-K items) and provider headlines, newest first, grouped by day. */
@@ -71,9 +73,9 @@ export function NewsTab({ symbol }: { symbol: string }) {
   );
   const groups = useMemo(() => {
     const g = new Map<string, StreamItem[]>();
-    for (const it of shown) g.set(dayKey(it), [...(g.get(dayKey(it)) ?? []), it]);
+    for (const it of shown) g.set(dayKey(it, tz), [...(g.get(dayKey(it, tz)) ?? []), it]);
     return [...g.entries()];
-  }, [shown]);
+  }, [shown, tz]);
   const options: { value: Filter; label: string }[] = [
     { value: "all", label: `All ${d ? d.items.length : ""}`.trim() },
     { value: "news", label: `Headlines ${d?.counts.news ?? ""}`.trim() },

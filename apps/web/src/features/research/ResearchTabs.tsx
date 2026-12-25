@@ -107,7 +107,7 @@ function StatementTable({ st, group }: { st: Statements; group: (typeof STATEMEN
               <tr key={line.key} className="border-b border-line-subtle/60">
                 <th scope="row" className="py-1.5 pr-3 text-left font-normal text-fg-2">{line.label}</th>
                 {cols.map((e) => (
-                  <td key={e} className="px-2 py-1.5 text-right">{cell(byEnd.get(e), line, st.period)}</td>
+                  <td key={e} className="px-2 py-1.5 text-right whitespace-nowrap">{cell(byEnd.get(e), line, st.period)}</td>
                 ))}
                 <td className={cn("num px-2 py-1.5 text-right", change === null ? "text-fg-3" : change > 0 ? "text-pos" : change < 0 ? "text-neg" : "")} title={change === null ? "Needs both of the two latest columns" : undefined}>
                   {change === null ? DASH : formatPercent(change)}

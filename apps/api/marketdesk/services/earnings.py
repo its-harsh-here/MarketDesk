@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from marketdesk.models import Instrument
 from marketdesk.providers.base import ProviderError
 from marketdesk.services.market import MarketDataService
+from marketdesk.services.reported import to_json
 
 USABLE = {"sample", "available", "cached", "stale"}
 SEBI_RULE = (
@@ -116,6 +117,7 @@ async def calendar_for(db: Session, market: MarketDataService, research, inst: I
             {
                 "date": r["filing_date"],
                 "kind": "Results (8-K Item 2.02)",
+                "basis": "filing",
                 "url": r.get("document_url") or r.get("index_url"),
             }
             for r in res[:8]
@@ -133,8 +135,14 @@ async def calendar_for(db: Session, market: MarketDataService, research, inst: I
         f = await market.fundamentals(inst.symbol)
         fv = f.value if f.value is not None and f.meta.status in USABLE else None
         if fv and fv.most_recent_quarter:
+            # The date the quarter ended, not the date its results came out (the provider does not give that).
             out["past"] = [
-                {"date": fv.most_recent_quarter.isoformat(), "kind": "Latest reported quarter end", "url": None}
+                {
+                    "date": fv.most_recent_quarter.isoformat(),
+                    "kind": "Latest reported quarter end",
+                    "basis": "period_end",
+                    "url": None,
+                }
             ]
             out["next"] = sebi_deadline(fv.most_recent_quarter, fv.last_fiscal_year_end, today)
             out["source"] = f"{market.label} fundamentals (latest reported quarter) + SEBI rule"
@@ -151,7 +159,16 @@ async def calendar_for(db: Session, market: MarketDataService, research, inst: I
 
 
 # --------------------------------------------------------------------- period changes
-LINES = ("revenue", "gross_profit", "operating_income", "net_income", "long_term_debt", "equity", "operating_cash_flow")
+LINES = (
+    "revenue",
+    "gross_profit",
+    "operating_income",
+    "net_income",
+    "long_term_debt",
+    "total_debt",
+    "equity",
+    "operating_cash_flow",
+)
 
 
 def _pct(a: Decimal | None, b: Decimal | None) -> str | None:
@@ -161,16 +178,18 @@ def _pct(a: Decimal | None, b: Decimal | None) -> str | None:
 
 
 def compare_periods(st: dict, mode: str) -> list[dict]:
-    """Rows of (latest, comparison, change) per line, from a research envelope's statements (ISO dates, decimal
-    strings). mode: 'qoq' (previous quarter), 'yoy' (same quarter a year earlier, ±20 days) or 'fy' (previous fiscal
-    year). Only values of the statement's own period type exist there, so quarters and year-to-date never mix."""
+    """Rows of (latest, comparison, change) per line, from statements in the research shape (ISO dates, decimal
+    strings). mode: 'qoq' (the quarter ending about three months earlier; US filers report no separate fourth quarter,
+    so the next older period can be six months back and is then not a prior quarter), 'yoy' (same quarter a year
+    earlier, ±20 days) or 'fy' (previous fiscal year). A missing comparison period stays missing. Only values of the
+    statement's own period type exist there, so quarters and year-to-date never mix."""
     ends = [date.fromisoformat(str(e)[:10]) for e in st.get("period_ends") or []]
     if not ends:
         return []
     latest = ends[0]
     if mode == "qoq":
-        prior = ends[1] if len(ends) > 1 else None
-    else:
+        prior = next((e for e in ends[1:] if 80 <= (latest - e).days <= 100), None)
+    else:  # 'yoy' and 'fy'
         target = latest - relativedelta(years=1)
         prior = next((e for e in ends[1:] if abs((e - target).days) <= 20), None)
     rows = []
@@ -513,6 +532,25 @@ async def period_changes(db: Session, market: MarketDataService, research, inst:
                 "note": "Quarterly figures are three-month durations only (never year-to-date); annual figures are "
                 "fiscal years. Restated values are marked and earlier filings' values are listed.",
             }
+    annual, quarterly = await asyncio.gather(
+        market.reported(inst.symbol, "annual"), market.reported(inst.symbol, "quarterly")
+    )
+    if annual.value is not None and annual.meta.status in USABLE and annual.value.get("period_ends"):
+        qd = quarterly.value if quarterly.value is not None and quarterly.meta.status in USABLE else None
+        ad = to_json(annual.value)
+        qj = to_json(qd) if qd else {}
+        currency = ad.get("currency")
+        return {
+            "available": True,
+            "source": "Reported statements · unofficial",
+            "currency": currency,
+            "qoq": compare_periods(qj, "qoq"),
+            "yoy": compare_periods(qj, "yoy"),
+            "fy": compare_periods(ad, "fy"),
+            "note": "Figures from the provider's statement tables (unofficial), as published"
+            + ("." if currency else "; the statement currency is not stated, so compare the changes, not the amounts.")
+            + " A quarter the source skips is never derived.",
+        }
     st = await market.statements(inst.symbol)
     if st.value is None or st.meta.status not in USABLE:
         return {

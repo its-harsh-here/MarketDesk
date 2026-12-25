@@ -5,8 +5,9 @@ small shared CPU (Render Free) costs 1–5 s each time. The finished payload is 
 tabs or coming back is instant. Bounded by entry count; payloads are small JSON-ready dicts (a few KB each).
 
 Anything the user changes (any successful POST/PATCH/PUT/DELETE) clears the whole cache, so a view never shows a
-watchlist, holding or setting from before the change. Market data inside a view is as old as the view says
-(each payload carries its own as-of / fetched timestamps); the TTL keeps that within minutes.
+watchlist, holding or setting from before the change; a view still being built at that moment is not kept either.
+Market data inside a view is as old as the view says (each payload carries its own as-of / fetched timestamps); the TTL
+keeps that within minutes.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ class ViewCache:
         self.max_entries = max_entries
         self._data: OrderedDict[str, tuple[float, Any]] = OrderedDict()
         self._lock = threading.Lock()
+        self._generation = 0  # advanced by clear(), so a build that started before it is not stored after it
         self.hits = self.misses = 0
 
     def get(self, key: str) -> Any | None:
@@ -50,6 +52,7 @@ class ViewCache:
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
+            self._generation += 1
 
     def stats(self) -> dict:
         with self._lock:
@@ -63,8 +66,9 @@ class ViewCache:
         hit = self.get(key)
         if hit is not None:
             return hit
+        generation = self._generation
         value = await build()
-        if keep is None or keep(value):
+        if generation == self._generation and (keep is None or keep(value)):
             self.put(key, value, ttl)
         return value
 
