@@ -14,7 +14,7 @@ import { Metric } from "@/components/ui/Metric";
 import { PnlText } from "@/components/ui/Change";
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage, type Briefing } from "@/lib/api/client";
-import { formatInstant, formatMoney, formatPercent, formatSessionDate } from "@/lib/format";
+import { formatInstant, formatMoney, formatPercent, formatSessionDate, priceCurrency } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useMediaQuery } from "@/lib/hooks";
 import { ChartPanel } from "@/features/market/ChartPanel";
@@ -271,7 +271,7 @@ export function OverviewPage() {
             key={chartSymbol}
             className="lg:col-span-12 xl:col-span-7 min-[87.5rem]:col-span-8"
             symbol={chartSymbol}
-            currency={chartSnap?.instrument.currency ?? "INR"}
+            currency={priceCurrency(chartSnap?.instrument)}
             height={340}
             title={
               <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -280,7 +280,7 @@ export function OverviewPage() {
                 </Link>
                 {chartSnap?.quote && (
                   <span className="num whitespace-nowrap font-normal text-fg-2">
-                    {formatMoney(chartSnap.quote.last_price, chartSnap.instrument.currency)}{" "}
+                    {formatMoney(chartSnap.quote.last_price, priceCurrency(chartSnap.instrument))}{" "}
                     <span className={cn(Number(chartSnap.quote.change_percent) > 0 ? "text-pos" : Number(chartSnap.quote.change_percent) < 0 ? "text-neg" : "")}>
                       {formatPercent(chartSnap.quote.change_percent)}
                     </span>

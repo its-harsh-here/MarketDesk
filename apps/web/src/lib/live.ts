@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Snapshot } from "@/lib/api/client";
+import { useAway } from "@/lib/away";
 
 /** Streaming IEX trades (roadmap M04; docs/DECISIONS.md #65). IEX is one exchange, not consolidated data. */
 export interface LiveTick {
@@ -67,12 +68,13 @@ export function applyLive(quote: NonNullable<Snapshot["quote"]> | null | undefin
   };
 }
 
-/** Subscribe to the server's IEX trade stream for the given symbols; pauses while the tab is hidden. */
+/** Subscribe to the server's IEX trade stream for the given symbols; pauses while the tab is hidden or unattended. */
 export function useLiveTrades(symbols: string[], enabled = true): LiveState {
   const list = useMemo(() => [...new Set(symbols.filter(streamable))].sort().slice(0, 30), [symbols]);
   const key = list.join(",");
   const [state, setState] = useState<LiveState>({ status: "idle", message: null, feedLabel: FEED_LABEL, streamed: [], ticks: {} });
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
+  const away = useAway();
 
   useEffect(() => {
     const on = () => setVisible(document.visibilityState === "visible");
@@ -82,8 +84,8 @@ export function useLiveTrades(symbols: string[], enabled = true): LiveState {
 
   useEffect(() => {
     if (!enabled || !key || typeof EventSource === "undefined") return;
-    if (!visible) {
-      setState((s) => (s.status === "off" ? s : { ...s, status: "paused", message: "Paused while the tab is hidden." }));
+    if (!visible || away) {
+      setState((s) => (s.status === "off" ? s : { ...s, status: "paused", message: visible ? "Paused until you are back." : "Paused while the tab is hidden." }));
       return;
     }
     let closed = false;
@@ -111,7 +113,7 @@ export function useLiveTrades(symbols: string[], enabled = true): LiveState {
       closed = true;
       es.close();
     };
-  }, [key, enabled, visible]);
+  }, [key, enabled, visible, away]);
 
   return state;
 }
@@ -127,7 +129,7 @@ export function liveSummary(s: LiveState): { tone: "live" | "warn" | "muted"; te
     case "error":
       return { tone: "warn", text: `Stream unavailable — showing polled quotes. ${s.message ?? ""}`.trim() };
     case "paused":
-      return { tone: "muted", text: "Stream paused while this tab is hidden." };
+      return { tone: "muted", text: `Stream paused. ${s.message ?? ""}`.trim() };
     default:
       return null; // "off" (not configured) and "idle": polling is the normal state; nothing to announce
   }

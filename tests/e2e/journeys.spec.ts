@@ -1279,3 +1279,22 @@ test("chart events: dividends are marked on the price chart, listed under it, an
   await expect(again.getByRole("button", { name: /event markers/ })).toBeDisabled(); // daily, weekly and monthly only
 });
 
+test("away: an untouched tab pauses its updates after 15 minutes, says so, and resumes when touched", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  await ready(page);
+  await page.mouse.move(400, 300);
+  const notice = page.getByText(/Updates paused while you are away/);
+  await page.clock.fastForward("14:30");
+  await expect(notice).toHaveCount(0);
+  await page.clock.fastForward("01:00");
+  await expect(notice).toBeVisible();
+  await page.waitForLoadState("networkidle"); // the one look at the armed alerts when the pause begins
+  const polled: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/") && !r.url().endsWith("/api/health")) polled.push(r.url()); });
+  for (let i = 0; i < 5; i++) await page.clock.fastForward("01:00"); // the inbox alone would be read five times
+  expect(polled).toEqual([]);
+  await page.mouse.move(420, 320);
+  await expect(notice).toHaveCount(0);
+  await expect.poll(() => polled.length).toBeGreaterThan(0); // stale panels refresh at once
+});

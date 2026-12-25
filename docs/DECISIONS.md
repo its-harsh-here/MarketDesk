@@ -569,3 +569,17 @@ Consequential choices, newest last. Routine choices live in code comments.
     (g) listings outside SEC coverage use the provider's full statements on the Earnings tab too, so amounts carry
     their currency and quarters can be compared; (h) an unreachable database is reported as such, not as a missing
     migration, with a coarse cause in the server log only.
+87. **Let a hosted database sleep (owner request, 25 Dec 2026: the Neon allowance ran out).** Neon's free plan gives
+    100 CU-hours a month per project and counts the time the database is awake; it sleeps after five minutes without a
+    query and cannot be told otherwise. The embedded worker read it every five minutes, so it never slept while the
+    server ran, and an open tab polled every minute without end. Now: (a) while nobody has used the site for five
+    minutes, a worker tick runs a full cycle only for a reason (a briefing due by the exchange calendars, a cooldown
+    or quiet period ending, a watched price reaching its target, or three hours since the last one); prices of armed
+    alerts are still sampled at every tick while their market is open, through memory only; the worker catches up
+    within seconds when somebody returns; (b) a tab untouched for 15 minutes pauses polling and the price stream, says
+    so, and resumes on the first pointer or key event; with an armed alert it keeps the server (not the database)
+    awake, as an open tab did before. Consequences: with the site idle, filing and results reminders can be up to
+    three hours late; the separate worker process (Docker Compose, SQLite) is unchanged. Rejected: moving the market
+    cache out of the database (it is what keeps first visits fast after the free server sleeps, and it is only read
+    while the database is awake anyway). The owner should also cap the Neon compute at 0.25 CU: at 2 CU the same
+    allowance lasts 50 hours instead of 400.

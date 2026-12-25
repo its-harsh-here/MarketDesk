@@ -11,6 +11,7 @@ import {
   formatRatio,
   formatSessionDate,
   formatSignedMoney,
+  priceCurrency,
   splitLabel,
   tone,
 } from "@/lib/format";
@@ -80,6 +81,11 @@ describe("dates, splits and rates as people read them", () => {
   it("names split ratios", () => {
     expect(["2.0", "1.5", "0.1"].map((r) => splitLabel(r))).toEqual(["2-for-1", "3-for-2", "1-for-10"]);
     expect(splitLabel(null)).toBe(DASH);
+  });
+  it("shows index levels as points and keeps other currencies", () => {
+    expect(priceCurrency({ kind: "INDEX", currency: "INR" })).toBeNull();
+    expect(priceCurrency({ kind: "EQUITY", currency: "INR" })).toBe("INR");
+    expect(priceCurrency(undefined)).toBeNull();
   });
   it("keeps four decimals for small exchange rates", () => {
     expect(formatRate("0.5712")).toBe("0.5712");

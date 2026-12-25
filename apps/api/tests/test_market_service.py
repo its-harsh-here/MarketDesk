@@ -175,3 +175,14 @@ def test_non_transient_errors_never_open_the_circuit(tmp_path):
     for sym in ("X1", "X2", "X3", "X4"):
         asyncio.run(svc.quote(sym))
     assert svc.health()["circuit"] == "closed"
+
+
+def test_quotes_from_memory_never_touch_the_database_cache(tmp_path):
+    """The resting alert worker samples prices this way, so that a sleeping database stays asleep."""
+
+    def no_database():
+        raise AssertionError("the database cache was used")
+
+    svc = MarketDataService(FakeProvider(), make_settings(tmp_path), no_database)
+    r = asyncio.run(svc.quotes_from_memory(["TEST.NS"]))
+    assert r["TEST.NS"].value.last_price == Decimal("100") and svc.provider.calls == 1

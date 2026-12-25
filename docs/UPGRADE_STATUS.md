@@ -1266,4 +1266,17 @@ The roadmap (M00–M14) is complete, including M04 (Alpaca IEX streaming). Termi
 - No migration, no new environment variable. Stored screener snapshots are recomputed as they are refreshed.
 - Not verified locally: SEC-backed US tabs (SEC refuses requests without a contact address; none was sent).
 - **Production outage found during this sweep:** the live site's database refuses connections (readiness 503 within
-  0.5 s, sign-in impossible). The code cannot fix this; the owner needs to look at the Neon dashboard.
+  0.5 s, sign-in impossible). Cause (owner, 25 Dec): the Neon compute allowance was used up; see the next entry.
+
+### Database rest: fewer Neon compute hours (25 Dec 2026, PR)
+- Cause of the outage: the embedded worker queried the database every five minutes whether or not anybody used the
+  site, which is exactly Neon's sleep timer; forgotten tabs added a request every minute. Decision and trade-offs:
+  DECISIONS #87. Changed: `worker/plan.py` (new), `worker/embedded.py`, `services/market.py`, `api/app.py`,
+  `routes_system.py`, `lib/away.ts` and `app/AwayNotice.tsx` (new), `lib/live.ts`, `Shell.tsx`, README.
+- Measured on PostgreSQL 16 with live prices and nobody on the site (worker interval shortened to 30 s for the test):
+  162 statements in 65 s before, 0 after, with a 24-hour alert armed; a live price reaching its target wakes the
+  worker; the first request after a rest starts a full cycle within seconds.
+- Also: the Overview and Desk no longer put a rupee sign on index levels.
+- pytest 435 passed / 3 skipped; vitest 69; Playwright journeys 48/48. No migration, no new environment variable.
+- Limitation: with the site idle, filing and results reminders can be up to three hours late.
+- Owner actions: restore the database (next billing period or upgrade), cap the Neon compute at 0.25 CU, redeploy.

@@ -29,6 +29,11 @@ export function currencySymbol(ccy: string | null | undefined): string {
   return ccy ? `${ccy} ` : "";
 }
 
+/** The currency a listing's price is shown in. An index level is in points, although the feed attaches a currency. */
+export function priceCurrency(inst: { kind?: string | null; currency?: string | null } | null | undefined): string | null {
+  return (inst?.kind ?? "").toUpperCase() === "INDEX" ? null : inst?.currency ?? null;
+}
+
 /** Price/amount with fixed decimals and Indian digit grouping for INR. */
 export function formatMoney(v: Num, ccy: string | null | undefined = "INR", digits = 2): string {
   const n = toNumber(v);
