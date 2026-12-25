@@ -61,6 +61,9 @@ def _configure_logging() -> None:
     log.setLevel(logging.INFO)
 
 
+# Requests that do not mean somebody is using the site: probes, the open price stream, a visit to the sign-in page.
+NOT_USE = ("/api/health", "/api/readiness", "/api/stream", "/api/auth/session")
+
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
@@ -199,6 +202,7 @@ def create_app(settings: Settings | None = None, market: MarketDataService | Non
 
     app.state.restart_requested = False
     app.state.api_inflight = 0
+    app.state.last_use = time.monotonic()  # last request made for a person (the worker rests while there are none)
     app.state.embedded_worker = None
     app.state.api_requests = 0
 
@@ -222,6 +226,8 @@ def create_app(settings: Settings | None = None, market: MarketDataService | Non
             if is_api:
                 app.state.api_inflight -= 1
         response.headers["X-Request-ID"] = request.state.request_id
+        if is_api and response.status_code < 400 and not request.url.path.startswith(NOT_USE):
+            app.state.last_use = time.monotonic()
         if is_api and request.method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400:
             VIEWS.clear()  # a change by the user: no assembled view from before it may be served (roadmap 3.4)
         if before and not request.url.path.startswith("/api/stream"):

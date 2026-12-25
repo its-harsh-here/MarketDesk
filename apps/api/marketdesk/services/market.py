@@ -203,6 +203,13 @@ class MarketDataService:
         results = await asyncio.gather(*(self.quote(s) for s in unique))
         return dict(zip(unique, results, strict=True))
 
+    async def quotes_from_memory(self, symbols: list[str]) -> dict[str, Result[QuoteSnapshot]]:
+        """Quotes through the in-memory cache and the provider only, never the database cache: lets the idle alert
+        worker sample prices without waking a sleeping database (docs/DECISIONS.md #87)."""
+        unique = list(dict.fromkeys(symbols))
+        calls = (self._get("quote", s, lambda s=s: self.provider.quote(s), persist=False) for s in unique)
+        return dict(zip(unique, await asyncio.gather(*calls), strict=True))
+
     async def history(self, symbol: str, range_: HistoryRange) -> Result[PriceHistory]:
         return await self._get("history", f"{symbol}|{range_}", lambda: self.provider.history(symbol, range_))
 
@@ -303,10 +310,10 @@ class MarketDataService:
             status = "unavailable"
         return DataMeta(source=self.provider.name, status=status, message=err.message, error_kind=err.kind)
 
-    async def _get(self, kind: str, ident: str, fn: Callable[[], Any]) -> Result:
+    async def _get(self, kind: str, ident: str, fn: Callable[[], Any], persist: bool = True) -> Result:
         # The cache, de-duplication and breakers belong to the server's event loop; handlers running
         # on a private loop (see marketdesk.asyncbridge) are forwarded there.
-        return await run_on_home_loop(lambda: self._get_here(kind, ident, fn))
+        return await run_on_home_loop(lambda: self._get_here(kind, ident, fn, persist))
 
     def _key_and_bypass(self, kind: str, ident: str) -> tuple[str, bool]:
         try:
@@ -318,7 +325,7 @@ class MarketDataService:
         bypass = bool(getattr(self.provider, "simulating_outage", lambda: False)())
         return key, bypass
 
-    async def _get_here(self, kind: str, ident: str, fn: Callable[[], Any]) -> Result:
+    async def _get_here(self, kind: str, ident: str, fn: Callable[[], Any], persist: bool = True) -> Result:
         if self.provider.is_sample:
             # The fixture provider reads its replay state from the database: never on the event loop.
             key, bypass = await asyncio.to_thread(self._key_and_bypass, kind, ident)
@@ -334,7 +341,8 @@ class MarketDataService:
                 return Result(None, self._error_meta(entry.error))
             return Result(entry.value, self._meta_for(kind, entry.value, "cached", entry.fetched_at))
 
-        persisted = await asyncio.to_thread(self._persist_get, key, kind) if self._sf is not None else None
+        persist = persist and self._sf is not None
+        persisted = await asyncio.to_thread(self._persist_get, key, kind) if persist else None
         if persisted is not None and not bypass:
             value, fetched_at = persisted
             age = (datetime.now(UTC) - fetched_at).total_seconds()
@@ -348,7 +356,7 @@ class MarketDataService:
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._inflight[key] = fut
         try:
-            result = await self._fetch(kind, key, fn, entry, persisted)
+            result = await self._fetch(kind, key, fn, entry, persisted, persist)
         except BaseException:  # pragma: no cover - _fetch converts provider failures into results
             fut.cancel()
             raise
@@ -357,7 +365,7 @@ class MarketDataService:
         fut.set_result(result)
         return result
 
-    async def _fetch(self, kind, key, fn, entry: _MemEntry | None, persisted) -> Result:
+    async def _fetch(self, kind, key, fn, entry: _MemEntry | None, persisted, persist: bool) -> Result:
         circuit = self.circuits[CIRCUIT_GROUPS[kind]]
         try:
             if not circuit.allow():
@@ -396,7 +404,7 @@ class MarketDataService:
         circuit.record_success()
         fetched_at = datetime.now(UTC)
         self._mem_put(key, _MemEntry(value, fetched_at, time.monotonic() + self.ttl[kind]))
-        if self._sf is not None:
+        if persist:
             await asyncio.to_thread(self._persist_put, key, kind, value, fetched_at)
         return Result(value, self._meta_for(kind, value, "available", fetched_at))
 

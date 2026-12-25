@@ -264,7 +264,7 @@ export function UsagePanel() {
         <section aria-labelledby="u-refresh" className="lg:col-span-2">
           <h3 id="u-refresh" className="mb-2 text-[13px] font-medium text-fg-2">Refresh</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Quotes and valuations in the browser" hint={`The server keeps a quote for ${mins(ttl.quote ?? 300)}; refreshing more often shows the same observation. Polling pauses while the tab is hidden.`}>
+            <Field label="Quotes and valuations in the browser" hint={`The server keeps a quote for ${mins(ttl.quote ?? 300)}; refreshing more often shows the same observation. Polling pauses while the tab is hidden or has not been touched for 15 minutes.`}>
               {({ id, describedBy }) => (
                 <Select
                   id={id}

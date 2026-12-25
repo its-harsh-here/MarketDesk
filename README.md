@@ -65,7 +65,9 @@ data lives in a free external PostgreSQL database instead (Neon's free plan need
 cookies and survive restarts on their own.
 
 1. **Database:** sign up at [neon.tech](https://neon.tech) → create a project (region: *Asia Pacific (Singapore)* is
-   closest to Render Singapore) → copy the connection string (`postgresql://…?sslmode=require`).
+   closest to Render Singapore) → copy the connection string (`postgresql://…?sslmode=require`). Then edit the
+   project's compute and set the autoscaling **maximum to 0.25 CU**. The free plan allows 100 CU-hours a month, counted
+   while the database is awake: about 400 hours at 0.25 CU, but only 50 if it scales up to 2 CU.
 2. **App:** Render dashboard → **New** → **Blueprint** → this repository, branch `main` (`render.yaml` selects the
    Free plan, Singapore). Enter `OWNER_USERNAME`, `OWNER_PASSWORD_HASH` (exactly as printed, no quotes) and
    `DATABASE_URL` (the Neon string). `SESSION_SECRET` is generated. For an existing service instead: Settings →
@@ -115,7 +117,9 @@ cookies and survive restarts on their own.
 
 Free-tier trade-offs (Render docs, Nov 2026): the service sleeps after 15 minutes without visits and takes about a
 minute to wake; **price alerts are only evaluated while it is awake**; 750 free instance hours per month. Neon's free
-compute also suspends when idle and wakes on the next query. Render's own free Postgres is deleted after 30 days, so
+compute suspends after five minutes without a query and wakes on the next one; MarketDesk leaves it asleep while nobody
+uses the site and nothing is due. If the monthly allowance still runs out, the database refuses connections until the
+next billing period (or an upgrade), and the site cannot start or sign anyone in; the data is kept. Render's own free Postgres is deleted after 30 days, so
 it is not suitable.
 
 ### Option B — Any Linux server with Docker Compose

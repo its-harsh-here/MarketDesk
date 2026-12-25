@@ -7,7 +7,7 @@ import { FreshnessBadge } from "@/components/ui/Badges";
 import { Panel } from "@/components/ui/Panel";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/States";
 import { errorMessage } from "@/lib/api/client";
-import { formatMoney, formatRelative, formatSessionDate } from "@/lib/format";
+import { formatMoney, formatRelative, formatSessionDate, priceCurrency } from "@/lib/format";
 import { readRecents } from "@/lib/recent";
 import { ChartPanel } from "@/features/market/ChartPanel";
 import { useSnapshots } from "@/features/market/api";
@@ -95,7 +95,7 @@ export function DeskPage() {
     }
   }, [slots]);
   const snap = useSnapshots(symbol ? [symbol] : []).data?.[0];
-  const currency = snap?.instrument.currency ?? null;
+  const currency = priceCurrency(snap?.instrument);
   const setSymbol = (s: string) => setParams((p) => { const n = new URLSearchParams(p); if (s) n.set("s", s); else n.delete("s"); return n; }, { replace: true });
 
   const render = (m: Module, i: number): ReactNode => {

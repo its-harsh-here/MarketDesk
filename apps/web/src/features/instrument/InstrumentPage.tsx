@@ -12,17 +12,7 @@ import { applyLive, extendedLive, useLiveTrades } from "@/lib/live";
 import { EmptyState, ErrorState, InlineNotice, Skeleton, SkeletonRows } from "@/components/ui/States";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { errorMessage } from "@/lib/api/client";
-import {
-  DASH,
-  formatInstant,
-  formatLargeMoney,
-  formatMoney,
-  formatPercent,
-  formatRatio,
-  formatSessionDate,
-  formatVolume,
-  toNumber,
-} from "@/lib/format";
+import { DASH, formatInstant, formatLargeMoney, formatMoney, formatPercent, formatRatio, formatSessionDate, formatVolume, priceCurrency, toNumber } from "@/lib/format";
 import { ChartPanel } from "@/features/market/ChartPanel";
 import { useActions, useFundamentals, useSessions, useSnapshots } from "@/features/market/api";
 import { ComparePanel } from "@/features/market/ComparePanel";
@@ -137,8 +127,7 @@ export function InstrumentPage() {
   const readOnly = Boolean(session?.read_only);
   const ai = useAiStatus();
   const kindUpper = (inst?.kind ?? "").toUpperCase();
-  // An index level is in points, not money, although the feed attaches its market's currency.
-  const ccy = kindUpper === "INDEX" ? null : (inst?.currency ?? fund.data?.currency ?? null);
+  const ccy = inst?.currency ? priceCurrency(inst) : fund.data?.currency ?? null;
   const account = inst?.currency === "INR" || inst?.currency === "USD" ? inst.currency : null;
   const holdable = Boolean(inst && account && kindUpper !== "INDEX" && kindUpper !== "CURRENCY");
   const holdReason = !inst

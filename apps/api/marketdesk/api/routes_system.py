@@ -138,7 +138,9 @@ def schema_status(db: Session) -> dict:
     return {"current": current, "head": head, "up_to_date": current is not None and current == head}
 
 
-def worker_status(db: Session, settings: Settings) -> dict:
+def worker_status(db: Session, settings: Settings, embedded=None) -> dict:
+    """The worker's last report. The embedded worker's ticks that needed no database are known only in memory; they
+    count as its heartbeat, so a rested worker is not reported as stopped."""
     row = db.get(WorkerStatus, "alerts")
     if row is None or row.last_cycle_at is None:
         return {
@@ -148,7 +150,8 @@ def worker_status(db: Session, settings: Settings) -> dict:
             "cycles": 0,
             "message": "The alert worker has not reported yet. Alerts are only evaluated while the worker runs.",
         }
-    age = (datetime.now(UTC) - row.last_cycle_at).total_seconds()
+    beat = max(row.last_cycle_at, getattr(embedded, "last_check_at", None) or row.last_cycle_at)
+    age = (datetime.now(UTC) - beat).total_seconds()
     stale = age > max(settings.worker_heartbeat_stale_seconds, settings.alert_poll_seconds * 3)
     message = (
         "Worker heartbeat is overdue; alerts are not being evaluated."
@@ -265,7 +268,7 @@ def status(
             else " · ".join(f"{m['name']}: {m['state']} ({m['reason'].rstrip('.')})" for m in market_sessions())
         ),
         "provider_health": market.health(),
-        "worker": worker_status(db, settings),
+        "worker": worker_status(db, settings, request.app.state.embedded_worker),
         "memory": _memory_status(db, settings),
         "storage": storage_status(settings, db),
         "schema": schema_status(db),

@@ -8,6 +8,7 @@ Exactly one runner: a lease row in app_settings (renewed every cycle) means a se
 old and new versions overlapping during a deploy, or a separately started `python -m marketdesk.worker` — waits
 instead of evaluating too. Alert events also carry unique keys, so even an overlap could not create duplicates.
 Page requests come first: each cycle waits (up to 30 s) for a moment with no API request in flight.
+While nobody uses the site, a cycle touches the database only when it has work to do (``marketdesk.worker.plan``).
 """
 
 from __future__ import annotations
@@ -69,6 +70,9 @@ class EmbeddedWorker:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.started_at = datetime.now(UTC)
+        self.last_check_at: datetime | None = None  # last tick, including those that did not need the database
+        self.plan = None  # what the last full cycle left to watch for (marketdesk.worker.plan)
+        self._resting = False  # the last tick left the database alone
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._main, name="alert-worker", daemon=True)
@@ -97,10 +101,35 @@ class EmbeddedWorker:
         while getattr(self.state, "api_inflight", 0) > 0 and time.monotonic() < deadline and not self._stop.is_set():
             await asyncio.sleep(0.5)
 
+    def _idle_seconds(self) -> float:
+        """Seconds since somebody last used the site (since the start when nobody has)."""
+        return time.monotonic() - getattr(self.state, "last_use", 0.0)
+
+    async def _reason(self) -> str | None:
+        """Why this tick needs a full cycle; None when it can leave the database alone."""
+        from marketdesk.worker import plan
+
+        now = datetime.now(UTC)
+        why = plan.reason_for_cycle(self.plan, now, self._idle_seconds() < plan.IN_USE_SECONDS)
+        if why is not None:
+            return why
+        symbols = plan.symbols_to_check(self.plan, now)
+        if symbols and plan.reached(self.plan, await self.state.market.quotes_from_memory(symbols)):
+            return "alert target reached"
+        return None
+
     async def _sleep(self, seconds: float) -> None:
         end = time.monotonic() + seconds
         while not self._stop.is_set() and time.monotonic() < end:
+            if self._resting and self._idle_seconds() < 2.0:
+                return  # somebody came back: catch up now instead of at the next tick
             await asyncio.sleep(min(1.0, end - time.monotonic()))
+
+    def _make_plan(self, started: datetime):
+        from marketdesk.worker.plan import make_plan
+
+        with db_session() as db:
+            return make_plan(db, self.state.market.source, started)
 
     async def _loop(self) -> None:
         from marketdesk.asyncbridge import SHARED_EXECUTOR
@@ -112,13 +141,20 @@ class EmbeddedWorker:
         marked = False
         while not self._stop.is_set():
             try:
-                if await asyncio.to_thread(acquire_lease, self.holder, poll * 3):
+                why = await self._reason()
+                self._resting = why is None
+                self.last_check_at = datetime.now(UTC)
+                if why is None:
+                    log.debug("nothing due and nobody on the site; database left alone")
+                elif await asyncio.to_thread(acquire_lease, self.holder, poll * 3):
                     if not marked:
                         await asyncio.to_thread(mark_started, self.state.market.source)
                         marked = True
                     await self._quiet()
+                    started = datetime.now(UTC)
                     summary = await run_cycle(self.state.market, self.state.research, embedded=True)
-                    log.info("cycle: %s", {k: v for k, v in summary.items() if k != "skipped"})
+                    self.plan = await asyncio.to_thread(self._make_plan, started)
+                    log.info("cycle (%s): %s", why, {k: v for k, v in summary.items() if k != "skipped"})
                 else:
                     log.info("another process holds the worker lease; waiting")
             except Exception:  # never let the background loop die

@@ -23,6 +23,8 @@ import { usePageEnter, withReveal } from "@/lib/fx";
 import { useSwitchWorkspace, WorkspaceMenu } from "@/features/workspace/WorkspaceMenu";
 import { useWorkspaces } from "@/features/workspace/api";
 import { OfflineBanner } from "@/features/workspace/OfflineView";
+import { AwayNotice } from "@/app/AwayNotice";
+import { isAway } from "@/lib/away";
 import { clearOffline, syncSnapshot } from "@/lib/offline";
 import { clearRecents } from "@/lib/recent";
 
@@ -481,7 +483,7 @@ function useOfflineSync() {
   useEffect(() => {
     if (!tz) return;
     const run = () => {
-      if (!document.hidden && navigator.onLine) syncSnapshot(tz).catch(() => undefined);
+      if (!document.hidden && !isAway() && navigator.onLine) syncSnapshot(tz).catch(() => undefined);
     };
     run();
     const t = window.setInterval(run, 10 * 60_000);
@@ -539,6 +541,7 @@ export function Shell() {
         </main>
       </div>
       <BottomNav />
+      <AwayNotice />
     </div>
   );
 }
