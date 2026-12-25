@@ -172,3 +172,13 @@ def test_prefs_validation(api):
 def test_sample_portfolio_endpoint_removed(api):
     r = api.post("/api/workspace/sample-portfolio")
     assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+
+
+def test_briefing_states_alert_distance_relative_to_the_target(api):
+    """A price far under its target is at most 100% below it (it once read "632% below")."""
+    price = float(api.get("/api/market/snapshots", params={"symbols": "SX:AURORA"}).json()[0]["quote"]["last_price"])
+    target = round(price * 5, 2)
+    r = api.post("/api/alerts", json={"symbol": "SX:AURORA", "direction": "ABOVE", "target_price": str(target)})
+    assert r.status_code == 201, r.text
+    item = next(i for i in api.get("/api/briefing").json()["items"] if i["kind"] == "threshold")
+    assert "is 80.00% below your above alert" in item["text"]

@@ -117,7 +117,7 @@ async def build_briefing(db: Session, market: MarketDataService, today: date) ->
             if r is None or r.value is None:
                 continue
             price = r.value.last_price
-            gap = (a.target_price - price) / price * 100
+            gap = (a.target_price - price) / a.target_price * 100  # the sentence is relative to the target
             dist.append((abs(gap), gap, a, price, r.meta.status))
         dist.sort(key=lambda d: d[0])
         for _, gap, a, price, status in dist[:3]:

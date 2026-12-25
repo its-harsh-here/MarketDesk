@@ -73,6 +73,12 @@ def test_period_changes_qoq_yoy_and_margins():
     assert "segment_noise" not in qoq
     no_year_ago = {"period_ends": ["2026-03-31", "2025-12-31"], "lines": st["lines"][:1]}
     assert er.compare_periods(no_year_ago, "yoy")[0]["prior"] is None  # never substitutes another period
+    # US filers report no separate fourth quarter: June is not "the prior quarter" of December
+    gap = {"period_ends": ["2026-12-26", "2026-06-27"], "lines": [
+        {"key": "revenue", "label": "Revenue", "status": "available", "values": [
+            fact("2026-12-26", 300), fact("2026-06-27", 100)]}]}  # fmt: skip
+    row = er.compare_periods(gap, "qoq")[0]
+    assert row["prior_end"] is None and row["prior"] is None and row["change_pct"] is None
 
 
 RISK_TOC = "Table of contents\nItem 1A. Risk Factors 12\nItem 2. Properties 30\n"
@@ -125,6 +131,7 @@ def test_earnings_api_on_sample_data(api):
     assert cal["next"]["basis"] == "deadline" and "SEBI" in cal["next"]["explanation"]
     assert date.fromisoformat(cal["next"]["date"]) >= date.today() - timedelta(days=1)
     assert cal["past"][0]["kind"] == "Latest reported quarter end"
+    assert cal["past"][0]["basis"] == "period_end"  # not a release date: the chart must not mark it as one
     ch = a["changes"]
     assert ch["available"] and ch["qoq"] == [] and {r["key"] for r in ch["fy"]} >= {"revenue", "net_income"}
     rev = next(r for r in ch["fy"] if r["key"] == "revenue")

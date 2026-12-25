@@ -24,6 +24,7 @@ import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from fractions import Fraction
 
 from sqlalchemy.orm import Session
 
@@ -218,14 +219,32 @@ def meeting_label(info: dict) -> str:
     )
 
 
-def _action_events(acts, source: str) -> list[dict]:
+def split_label(ratio: Decimal) -> str:
+    """'2-for-1', '3-for-2', '1-for-10' (a consolidation); a ratio that is no simple fraction is shown as given."""
+    f = Fraction(ratio).limit_denominator(20)
+    if f > 0 and abs(float(f) - float(ratio)) <= 0.0005 * float(ratio):
+        return f"{f.numerator}-for-{f.denominator}"
+    return f"{ratio.normalize():f}-for-1"
+
+
+def _amount(v: Decimal, currency: str | None) -> str:
+    """A per-share amount with at least two decimals and no further trailing zeros."""
+    text = f"{v.normalize():f}"
+    decimals = len(text.partition(".")[2])
+    prefix = {"INR": "₹", "USD": "$"}.get(currency or "", f"{currency} " if currency else "")
+    return f"{prefix}{v:.{max(2, decimals)}f}"
+
+
+def _action_events(acts, source: str, currency: str | None = None) -> list[dict]:
     out = []
     for a in acts or []:
         if a.kind == "DIVIDEND":
-            out.append(event(a.action_date, "dividend", f"Dividend {a.value} per share", "confirmed", source,
-                             value=str(a.value), detail="Ex-date as reported by the provider."))  # fmt: skip
+            label = f"Dividend {_amount(a.value, currency)} per share"
+            out.append(event(a.action_date, "dividend", label, "confirmed", source, value=str(a.value),
+                             detail="Ex-date as reported by the provider."))  # fmt: skip
         elif a.kind == "SPLIT":
-            out.append(event(a.action_date, "split", f"Split {a.value}:1", "confirmed", source, value=str(a.value)))
+            label = f"Split {split_label(a.value)}"
+            out.append(event(a.action_date, "split", label, "confirmed", source, value=str(a.value)))
     return out
 
 
@@ -260,7 +279,7 @@ async def security_events(db: Session, market: MarketDataService, research, inst
     if acts.value is not None:
         src = f"Dividends and splits: {market.label} corporate actions"
         sources.append(src)
-        events += _action_events(acts.value, f"{market.label} corporate actions")
+        events += _action_events(acts.value, f"{market.label} corporate actions", inst.currency)
     elif acts.meta.message:
         notes.append(f"Corporate actions: {acts.meta.message}")
     if inst.country == "US" and _sec_on(research):
@@ -334,7 +353,7 @@ async def universe_events(db: Session, market: MarketDataService, research, spec
             cal = await er.calendar_for(db, market, research, inst)
             events += _results_events(cal, inst.symbol)
             acts = await market.actions(inst.symbol)
-            for e in _action_events(acts.value, f"{market.label} corporate actions"):
+            for e in _action_events(acts.value, f"{market.label} corporate actions", inst.currency):
                 events.append({**e, "symbol": inst.symbol})
             if inst.country == "US" and _sec_on(research):
                 env = await asyncio.to_thread(research.filings, db, inst, 80)
@@ -376,6 +395,20 @@ async def earnings_history(db: Session, market: MarketDataService, research, ins
                     "rows": history_rows(st), "fetched_at": env.get("fetched_at")}  # fmt: skip
         if env.get("status") != "not_applicable":
             return {**base, "status": env.get("status"), "reason": env.get("reason") or "No quarterly SEC facts."}
+    full = await market.reported(inst.symbol, "annual")
+    if full.value is not None and full.value.get("period_ends"):
+        st = full.value
+        keys = tuple(
+            line["key"] for line in st["lines"]
+            if line["key"] in ("revenue", "net_income", "eps_diluted") and line["values"]
+        )  # fmt: skip
+        return {**base, "status": full.meta.status, "period": "annual", "official": False,
+                "currency": st.get("currency"),
+                "source": "Reported statements (unofficial provider data; annual)",
+                "rows": history_rows(st, keys),
+                "fetched_at": full.meta.fetched_at.isoformat() if full.meta.fetched_at else None,
+                "notes": ["Fiscal years only: the source's few recent quarters are on the Financials tab."
+                          if st.get("currency") else "The source does not state the statement currency."]}  # fmt: skip
     r = await market.statements(inst.symbol)
     if r.value is None or not r.value.periods:
         return {

@@ -134,10 +134,11 @@ export function InstrumentPage() {
     else recordRecent(symbol, instName);
   }, [symbol, instName, unknown]);
   const marketSession = sessionFor(sessions.data, inst?.country);
-  const ccy = inst?.currency ?? fund.data?.currency ?? null;
   const readOnly = Boolean(session?.read_only);
   const ai = useAiStatus();
   const kindUpper = (inst?.kind ?? "").toUpperCase();
+  // An index level is in points, not money, although the feed attaches its market's currency.
+  const ccy = kindUpper === "INDEX" ? null : (inst?.currency ?? fund.data?.currency ?? null);
   const account = inst?.currency === "INR" || inst?.currency === "USD" ? inst.currency : null;
   const holdable = Boolean(inst && account && kindUpper !== "INDEX" && kindUpper !== "CURRENCY");
   const holdReason = !inst

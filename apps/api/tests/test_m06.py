@@ -3,6 +3,9 @@ peers and the sector heatmap."""
 
 from __future__ import annotations
 
+import itertools
+import math
+import statistics
 import time
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -88,7 +91,13 @@ def test_snapshot_values_units_and_reasons():
     assert bs[0].session_date - date(2025, 6, 30) <= timedelta(days=5)
     short = compute_snapshot("EQUITY", None, ok(PriceHistory(REF, "1Y", bars(200), "x")), None, None)
     assert short["return_1y_pct"]["v"] is None and "starts" in short["return_1y_pct"]["why"]  # no silent shortening
-    assert short["volatility_1y_pct"]["v"] is not None and short["volatility_1y_pct"]["n"] == 199
+    assert short["volatility_1y_pct"]["n"] == 199
+    # a normal year has fewer than 253 sessions: each return must still be against the session before it
+    closes = [float(b.close) for b in bars(200)]
+    rets = [math.log(b / a) for a, b in itertools.pairwise(closes)]
+    assert float(short["volatility_1y_pct"]["v"]) == pytest.approx(
+        statistics.stdev(rets) * math.sqrt(252) * 100, abs=0.01
+    )
     # volume window excludes the latest (possibly incomplete) bar
     assert snap["avg_volume_20d"]["v"] == "1000" and snap["avg_volume_20d"]["as_of"] == bs[-2].session_date.isoformat()
     window = bs[-21:-1]
@@ -343,3 +352,21 @@ def test_backup_includes_screener_data_but_not_the_snapshot(api, tmp_path):
 
     names = {t.name for t in backup_tables()}
     assert {"screen_universes", "saved_screens", "peer_sets"} <= names and "screen_metrics" not in names
+
+
+def test_outdated_snapshot_volatility_reads_as_missing_until_refreshed(api):
+    """Rows stored before snapshot version 3 hold a volatility of 0 that was never real."""
+    from marketdesk.db import db_session
+    from marketdesk.models import Instrument, ScreenMetric
+
+    api.get("/api/terminal/description", params={"symbol": "SX:AURORA"})
+    with db_session() as db:
+        uid = db.query(Instrument).filter_by(symbol="SX:AURORA").one().id
+        row = db.get(ScreenMetric, uid)
+        assert float(row.values["volatility_1y_pct"]["v"]) > 0  # a current snapshot is left alone
+        row.values = {**row.values, "_version": 2, "volatility_1y_pct": {"v": "0.00", "as_of": None}}
+        db.commit()
+    with db_session() as db:
+        row = db.get(ScreenMetric, uid)
+        assert row.values["volatility_1y_pct"]["v"] is None and "refresh" in row.values["volatility_1y_pct"]["why"]
+        assert row.values["last_price"]["v"] is not None and not db.dirty  # nothing else changes, nothing is written

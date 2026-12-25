@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from marketdesk import __version__, memory
 from marketdesk.api.deps import current_principal, market_dep, require_reader, require_writer, settings_dep
-from marketdesk.api.errors import AppError
+from marketdesk.api.errors import AppError, database_failure
 from marketdesk.api.routes_market import benchmark_symbols
 from marketdesk.asyncbridge import off_event_loop
 from marketdesk.config import Settings
@@ -199,6 +199,7 @@ def readiness(db: Session = Depends(get_db)):
         db.execute(text("SELECT 1"))
         version = db.execute(text("SELECT version_num FROM alembic_version")).scalar()
     except Exception as exc:
+        log.error("not ready: cause=%s", database_failure(exc))
         raise AppError(503, "not_ready", "Database is not ready or migrations have not been applied.") from exc
     from marketdesk.db.migrations import head_revision
 

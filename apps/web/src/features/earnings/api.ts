@@ -13,7 +13,8 @@ export interface NextDate {
 export interface Calendar {
   symbol: string;
   name: string | null;
-  past: { date: string; kind: string; url: string | null }[];
+  /** `filing`: the day results were filed. `period_end`: only the quarter's last day is known, not when it was reported. */
+  past: { date: string; kind: string; basis: "filing" | "period_end"; url: string | null }[];
   next: NextDate | null;
   source: string | null;
   note: string | null;

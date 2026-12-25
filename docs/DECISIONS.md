@@ -558,3 +558,14 @@ Consequential choices, newest last. Routine choices live in code comments.
     the first bar on or after its date so weekly and monthly bars carry them too. Hidden on intraday ranges and in the
     table view; a per-browser toggle; a text list of the events in the shown range under the chart (also the
     accessible alternative). Markers use lightweight-charts 5.2.1 `createSeriesMarkers`.
+86. **QA sweep on real data (25 Dec 2026).** The automated suites were green, so the sweep read what the pages say on
+    live prices and checked the figures. Rules that came out of it: (a) a quarter's last day is never presented as a
+    results date: calendar entries carry `basis` (`filing` or `period_end`) and only filings are marked on charts;
+    (b) "vs prior quarter" needs a period ending 80–100 days earlier, because US filers report no separate fourth
+    quarter; (c) snapshot version 3 corrects one-year volatility (0.00% whenever fewer than 253 daily bars were
+    available, which is every normal year). Older rows read as missing, with the reason, until refreshed; no stored
+    row is rewritten; (d) a price/book under 0.01 is left out (price of one share class over the book value of
+    another); (e) the distance to an alert is a share of the target; (f) index levels are points, without a currency;
+    (g) listings outside SEC coverage use the provider's full statements on the Earnings tab too, so amounts carry
+    their currency and quarters can be compared; (h) an unreachable database is reported as such, not as a missing
+    migration, with a coarse cause in the server log only.

@@ -413,7 +413,7 @@ def valuation_bands(
             **_stats(pe_vals, pe_cur),
             "formula": "Close ÷ diluted EPS of the latest fiscal year filed by that day "
             "(EPS converted to today's share basis)",
-            "why": None if pe_vals else "No positive annual EPS was filed during the price history.",
+            "why": None if pe_vals else "The source reports no positive annual EPS for the years in the price history.",
         },  # fmt: skip
         "ev_ebitda": {
             **_stats(ev_vals, ev_cur),

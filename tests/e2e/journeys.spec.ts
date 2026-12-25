@@ -1265,6 +1265,9 @@ test("chart events: dividends are marked on the price chart, listed under it, an
   await chart.getByRole("radio", { name: "1Y" }).click();
   const list = chart.getByLabel("Events on the chart");
   await expect(list).toContainText(/D 12 Jun 2026 dividend/i); // the sample dataset pays INR 4 every June
+  // only the last quarter's end is known for this listing, and that is not the day its results were released
+  await page.waitForLoadState("networkidle");
+  await expect(list).not.toContainText(/results/i);
   await chart.getByRole("button", { name: "Hide event markers" }).click();
   await expect(list).toHaveCount(0);
   await expect(chart.getByRole("button", { name: "Show event markers" })).toHaveAttribute("aria-pressed", "false");

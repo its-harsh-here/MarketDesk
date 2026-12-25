@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from marketdesk.api.app import create_app
+from marketdesk.api.errors import database_failure
 from marketdesk.db import get_engine
 from marketdesk.db.migrations import current_revision, ensure_migrated, head_revision
 
@@ -39,3 +42,34 @@ def test_database_failure_is_an_explicit_503(tmp_path):
         r = client.post("/api/auth/login", json={"username": "owner", "password": "x"})
         assert r.status_code == 503
         assert r.json()["error"]["code"] == "database_unavailable"
+        assert "not initialised" in r.json()["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("driver_text", "cause"),
+    [
+        ("no such table: login_attempts", "not_initialised"),
+        ("ERROR: Your account or project has exceeded the compute time quota.", "allowance_used_up"),
+        ('FATAL: password authentication failed for user "owner"', "credentials_refused"),
+        ("connection timeout expired", "timeout"),
+        ("server closed the connection unexpectedly", "connection_refused_or_dropped"),
+    ],
+)
+def test_database_failure_cause_for_the_log(driver_text, cause):
+    assert database_failure(OperationalError("SELECT 1", {}, Exception(driver_text))) == cause
+
+
+def test_unreachable_database_is_not_reported_as_a_missing_migration(tmp_path, monkeypatch):
+    s = make_settings(tmp_path)
+    with TestClient(create_app(s)) as client:
+
+        def refuse(*_a, **_k):
+            raise OperationalError("SELECT 1", {}, Exception('connection to "db.internal" refused for user "owner"'))
+
+        monkeypatch.setattr("sqlalchemy.orm.Session.execute", refuse)
+        monkeypatch.setattr("sqlalchemy.orm.Session.scalar", refuse)
+        r = client.post("/api/auth/login", json={"username": "owner", "password": "x"})
+    body = r.json()["error"]
+    assert r.status_code == 503 and body["code"] == "database_unavailable"
+    assert "cannot reach its database" in body["message"] and "migrations" not in body["message"]
+    assert "db.internal" not in r.text and "owner" not in r.text  # the driver's text stays out of the response

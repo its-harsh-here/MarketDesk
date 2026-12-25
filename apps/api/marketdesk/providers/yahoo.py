@@ -209,6 +209,18 @@ def quote_from_history(symbol: str, df: Any, meta: dict) -> QuoteSnapshot:
     )
 
 
+def usable_price_to_book(raw: Decimal | None, notes: list[str]) -> Decimal | None:
+    """Price/book to two decimals. For companies with two share classes the provider divides the price of one class
+    by the book value per share of the other (Berkshire's B share against the A share: 0.001), which is not a
+    valuation; such a figure is left out with a note instead of being shown as 0.00."""
+    if raw is None:
+        return None
+    if abs(raw) < Decimal("0.01"):
+        notes.append("Price/book left out: the reported book value per share does not match this share class.")
+        return None
+    return raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def normalize_dividend_yield(info: dict) -> tuple[Decimal | None, str | None]:
     """Return dividend yield in percent points.
 
@@ -505,7 +517,11 @@ class YahooProvider:
                     def cell(label: str, digits: int) -> Decimal | None:
                         return _dec(vm.at[label, col], digits) if label in vm.index else None
 
-                    market_cap, pe, pb = cell("Market Cap", 0), cell("Trailing P/E", 2), cell("Price/Book", 2)
+                    market_cap, pe, pb = (
+                        cell("Market Cap", 0),
+                        cell("Trailing P/E", 2),
+                        usable_price_to_book(cell("Price/Book", 6), notes),
+                    )
                     notes.append("Market cap, trailing P/E and P/B come from valuation measures (latest).")
             except Exception as exc:  # optional enrichment
                 notes.append(f"Valuation measures unavailable ({_describe(exc)}).")
@@ -887,7 +903,7 @@ def fundamentals_from_info(symbol: str, info: dict) -> Fundamentals:
         dividend_yield_percent=dy,
         fifty_two_week_high=_dec(info.get("fiftyTwoWeekHigh"), 2),
         fifty_two_week_low=_dec(info.get("fiftyTwoWeekLow"), 2),
-        price_to_book=_dec(info.get("priceToBook"), 2),
+        price_to_book=usable_price_to_book(_dec(info.get("priceToBook"), 6), notes),
         sector=info.get("sector"),
         industry=info.get("industry"),
         last_fiscal_year_end=_epoch_date(info.get("lastFiscalYearEnd")),

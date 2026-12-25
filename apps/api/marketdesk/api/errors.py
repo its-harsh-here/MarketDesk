@@ -83,20 +83,16 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(OperationalError)
     async def _db(request: Request, exc: OperationalError):
+        cause = database_failure(exc)
         log.error(
-            "database unavailable request_id=%s %s %s: %s",
+            "database unavailable request_id=%s %s %s: %s cause=%s",
             request_id_of(request),
             request.method,
             request.url.path,
             type(exc.orig).__name__ if exc.orig else type(exc).__name__,
+            cause,
         )
-        return _json_error(
-            request,
-            503,
-            "database_unavailable",
-            "The database is unavailable or not initialised. Check the server logs; restarting the "
-            "service applies any pending migrations.",
-        )
+        return _json_error(request, 503, "database_unavailable", DATABASE_MESSAGES[cause == "not_initialised"])
 
     @app.exception_handler(ProgrammingError)
     async def _db_schema(request: Request, exc: ProgrammingError):
@@ -108,7 +104,7 @@ def install_error_handlers(app: FastAPI) -> None:
                 request,
                 503,
                 "database_unavailable",
-                "The database is not initialised. Restarting the service applies pending migrations.",
+                DATABASE_MESSAGES[True],
             )
         log.exception("database programming error request_id=%s sqlstate=%s", request_id_of(request), code)
         return _server_error(request)
@@ -123,6 +119,32 @@ def install_error_handlers(app: FastAPI) -> None:
             type(exc).__name__,
         )
         return _server_error(request)
+
+
+# Shown to anyone who can open the site, so the likely causes are listed but the actual one goes to the log only.
+DATABASE_MESSAGES = {
+    True: "The database is not initialised. Restarting the service applies pending migrations.",
+    False: "The server cannot reach its database, so nothing can be loaded or saved right now. Stored data is not "
+    "changed by this. If it lasts more than a minute, check the database provider's dashboard (project paused, free "
+    "allowance used up, or password changed); the server log names the cause.",
+}
+
+
+def database_failure(exc: Exception) -> str:
+    """A coarse cause for the log, never the driver's own text (it can contain the host and user name)."""
+    text = str(getattr(exc, "orig", None) or exc).lower()
+    for cause, marks in (
+        ("not_initialised", ("no such table", "no such column")),
+        ("allowance_used_up", ("quota", "exceeded the", "limit exceeded")),
+        ("credentials_refused", ("password authentication failed", "authentication failed", 'role "')),
+        ("host_not_found", ("could not translate host", "name or service not known", "failed to resolve")),
+        ("too_many_connections", ("too many", "remaining connection slots")),
+        ("timeout", ("timeout", "timed out")),
+        ("connection_refused_or_dropped", ("refused", "closed", "terminat", "connection")),
+    ):
+        if any(m in text for m in marks):
+            return cause
+    return "unknown"
 
 
 def _server_error(request: Request) -> JSONResponse:

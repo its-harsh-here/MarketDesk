@@ -7,7 +7,7 @@ import { IconButton } from "@/components/ui/Button";
 import { ErrorState, EmptyState, InlineNotice, Skeleton } from "@/components/ui/States";
 import { FreshnessBadge } from "@/components/ui/Badges";
 import { errorMessage } from "@/lib/api/client";
-import { formatMoney, formatNumber, formatSessionDate, formatVolume } from "@/lib/format";
+import { formatMoney, formatNumber, formatSessionDate, formatVolume, splitLabel } from "@/lib/format";
 import { useMediaQuery } from "@/lib/hooks";
 import { INDICATORS, type IndicatorKey } from "@/lib/indicators";
 import { resample, type Frequency } from "@/lib/resample";
@@ -109,9 +109,12 @@ export function ChartPanel({
     const out: ChartEvent[] = [];
     for (const a of actions.data?.actions ?? []) {
       if (a.kind === "DIVIDEND") out.push({ date: a.date, kind: "dividend", label: `Dividend ${formatMoney(a.value, currency)} per share` });
-      else if (a.kind === "SPLIT") out.push({ date: a.date, kind: "split", label: `Split ${Number(a.value)}-for-1` });
+      else if (a.kind === "SPLIT") out.push({ date: a.date, kind: "split", label: `Split ${splitLabel(a.value)}` });
     }
-    for (const r of earnings.data?.calendar?.past ?? []) out.push({ date: r.date.slice(0, 10), kind: "results", label: "Results released" });
+    for (const r of earnings.data?.calendar?.past ?? []) {
+      // Only a filing date is a release date; a quarter's last day (all that is known for Indian listings) is not.
+      if (r.basis === "filing") out.push({ date: r.date.slice(0, 10), kind: "results", label: "Results released" });
+    }
     return out;
   }, [wantEvents, actions.data, earnings.data, currency]);
   const placed = useMemo(() => placeEvents(events, shownBars), [events, shownBars]);

@@ -131,3 +131,28 @@ def test_screener_metrics_from_full_annual_statements():
     assert D(m["profit_cagr_3y_pct"]["v"]) == D("20.00")  # 125 → 216
     bank = _full_statement_metrics(res, financial=True, not_applicable=False)
     assert bank["roce_pct"]["v"] is None and "banks" in bank["roce_pct"]["why"]
+
+
+def test_reported_changes_use_provider_quarters_with_currency(api, monkeypatch):
+    """Listings outside SEC coverage: quarterly comparisons and the rupee currency come from the provider statements;
+    a year-ago quarter the source skips stays missing."""
+    from marketdesk.services.market import DataMeta, MarketDataService, Result
+
+    ends = [date(2026, 9, 30), date(2026, 6, 30), date(2026, 3, 31)]
+    quarters = reported.normalize({"TotalRevenue": dict(zip(ends, map(D, (330, 300, 280)), strict=True))},
+                         "quarterly", "INR", "t", 8)  # fmt: skip
+    years = reported.normalize({"TotalRevenue": {date(2026, 3, 31): D(110), date(2025, 3, 31): D(100)}},
+                      "annual", "INR", "t", 8)  # fmt: skip
+
+    async def fake_reported(self, symbol, period):
+        meta = DataMeta(status="available", source="t", fetched_at=None, market_time=None)
+        return Result(years if period == "annual" else quarters, meta)
+
+    monkeypatch.setattr(MarketDataService, "reported", fake_reported)
+    ch = api.get("/api/earnings/SX:AURORA").json()["changes"]
+    assert ch["currency"] == "INR"
+    assert ch["qoq"][0]["prior_end"] == "2026-06-30" and ch["qoq"][0]["change_pct"] == "10.00"
+    assert ch["yoy"][0]["prior_end"] is None and ch["yoy"][0]["change_pct"] is None
+    assert ch["fy"][0]["change_pct"] == "10.00"
+    hist = api.get("/api/terminal/earnings-history", params={"symbol": "SX:AURORA"}).json()
+    assert hist["currency"] == "INR" and [r["period_end"] for r in hist["rows"]] == ["2026-03-31", "2025-03-31"]

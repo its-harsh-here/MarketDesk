@@ -8,7 +8,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { EmptyState, ErrorState, InlineNotice, SkeletonRows } from "@/components/ui/States";
 import { api, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { DASH, formatLargeMoney, formatMoney, formatPercent, formatRelative, formatSessionDate } from "@/lib/format";
+import { DASH, formatLargeMoney, formatMoney, formatPercent, formatRelative, formatSessionDate, periodLabel, periodTitle } from "@/lib/format";
 import { useWatchlists } from "@/features/watchlists/api";
 import { DividendsPanel } from "./DividendsPanel";
 
@@ -304,7 +304,7 @@ function yoyCell(f: HistoryFigure | null | undefined) {
 }
 
 /** Revenue and net income per period as paired bars (oldest left). Decorative twin of the table below it. */
-function HistoryBars({ rows, currency }: { rows: NonNullable<EarningsHistory["rows"]>; currency: string | null | undefined }) {
+function HistoryBars({ rows, currency, period }: { rows: NonNullable<EarningsHistory["rows"]>; currency: string | null | undefined; period: "annual" | "quarterly" }) {
   const data = [...rows].reverse().map((r) => ({ end: r.period_end, rev: r.revenue ? Number(r.revenue.value) : null, ni: r.net_income ? Number(r.net_income.value) : null }));
   const max = Math.max(1, ...data.flatMap((d) => [Math.abs(d.rev ?? 0), Math.abs(d.ni ?? 0)]));
   const hasNeg = data.some((d) => (d.ni ?? 0) < 0 || (d.rev ?? 0) < 0);
@@ -315,14 +315,14 @@ function HistoryBars({ rows, currency }: { rows: NonNullable<EarningsHistory["ro
     <figure className="m-0" aria-hidden>
       <div className="flex items-end gap-2 overflow-x-auto pb-1" style={{ height: H + 22 }}>
         {data.map((d, i) => (
-          <div key={d.end} className="flex min-w-9 flex-1 flex-col items-center" title={`${formatSessionDate(d.end)} · revenue ${formatLargeMoney(d.rev, currency)} · net income ${formatLargeMoney(d.ni, currency)}`}>
+          <div key={d.end} className="flex min-w-9 flex-1 flex-col items-center" title={`${periodTitle(d.end, period)} · revenue ${formatLargeMoney(d.rev, currency)} · net income ${formatLargeMoney(d.ni, currency)}`}>
             <div className="relative flex w-full items-end justify-center gap-0.5" style={{ height: H }}>
               {[d.rev, d.ni].map((v, j) => (
                 <span key={j} className={cn("w-1/3 rounded-t-sm transition-all duration-700", j === 0 ? "bg-info/70" : v !== null && v < 0 ? "bg-neg/80" : "bg-pos/80")}
                   style={v === null ? { height: 0 } : v >= 0 ? { height: scale(v), marginBottom: H - base, animationDelay: `${i * 40}ms` } : { height: scale(v), marginBottom: H - base - scale(v), borderRadius: "0 0 2px 2px" }} />
               ))}
             </div>
-            <span className="num mt-1 text-[10px] text-fg-3">{d.end.slice(2, 7)}</span>
+            <span className="num mt-1 text-[10px] whitespace-nowrap text-fg-3">{periodLabel(d.end, period)}</span>
           </div>
         ))}
       </div>
@@ -351,12 +351,12 @@ export function EarningsHistoryPanel({ symbol, className }: { symbol: string; cl
         <InlineNotice>{d.reason ?? "No reported figures for this listing."}</InlineNotice>
       ) : (
         <div className="space-y-2">
-          {rows.length >= 2 && <HistoryBars rows={rows} currency={d.currency} />}
+          {rows.length >= 2 && <HistoryBars rows={rows} currency={d.currency} period={d.period ?? "annual"} />}
           <div tabIndex={0} className="scroll-x scrollbar-thin relative overflow-x-auto">
             <table className="w-full min-w-[34rem] text-[13px]" aria-label={`Reported figures for ${symbol} by period`}>
               <thead>
                 <tr className="border-b border-line-subtle text-xs text-fg-3">
-                  <th scope="col" className="py-1.5 pr-3 text-left font-medium">Period end</th>
+                  <th scope="col" className="py-1.5 pr-3 text-left font-medium">Period</th>
                   <th scope="col" className="px-2 py-1.5 text-right font-medium">Revenue</th>
                   <th scope="col" className="px-2 py-1.5 text-right font-medium" title="Change on the same period a year earlier">YoY</th>
                   <th scope="col" className="px-2 py-1.5 text-right font-medium">Net income</th>
@@ -368,8 +368,8 @@ export function EarningsHistoryPanel({ symbol, className }: { symbol: string; cl
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.period_end} className="border-b border-line-subtle/60">
-                    <th scope="row" className="num py-1.5 pr-3 text-left font-normal text-fg-2" title={r.start ? `${formatSessionDate(r.start)} – ${formatSessionDate(r.period_end)}` : undefined}>
-                      {formatSessionDate(r.period_end)}
+                    <th scope="row" className="num py-1.5 pr-3 text-left font-normal text-fg-2" title={r.start ? `${formatSessionDate(r.start)} – ${formatSessionDate(r.period_end)}` : periodTitle(r.period_end, d.period ?? "annual")}>
+                      {periodLabel(r.period_end, d.period ?? "annual")}
                     </th>
                     <td className="px-2 py-1.5 text-right">{figure(r.revenue, "revenue", d.currency)}</td>
                     <td className="px-2 py-1.5 text-right">{yoyCell(r.revenue)}</td>

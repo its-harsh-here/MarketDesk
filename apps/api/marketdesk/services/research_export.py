@@ -108,7 +108,7 @@ async def build(
     else:
         out += [f"Not available: {_md(fund['meta'].get('message'))}", ""]
     out += [f"_{_when(fund['meta'])}._", "", "## Corporate actions (latest 10)", ""]
-    a = acts["actions"][-10:][::-1]
+    a = acts["actions"][:10]  # providers list actions newest first
     if a:
         out += ["| Date | Kind | Value |", "| --- | --- | --- |"]
         out += [f"| {x['date']} | {x['kind']} | {_v(x['value'], 4)} |" for x in a]
